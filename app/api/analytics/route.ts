@@ -15,19 +15,6 @@ export async function POST(request: Request) {
   if (Number(request.headers.get("content-length") || 0) > 4096) {
     return NextResponse.json({ error: "Analytics event is too large." }, { status: 413 });
   }
-  const hasConsent = request.headers.get("cookie")?.split(";")
-    .some((part) => part.trim() === "roar_analytics_consent=1");
-  if (!hasConsent) return NextResponse.json({ error: "Analytics consent is required." }, { status: 403 });
-  const clientIp = getCmsClientIp(request);
-  if (clientIp) {
-    const rateLimit = await consumeCmsRateLimit("analytics-events", clientIp, 120, 60 * 60);
-    if (!rateLimit.allowed) {
-      return NextResponse.json(
-        { error: "Too many analytics events were submitted." },
-        { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds), "Cache-Control": "no-store" } },
-      );
-    }
-  }
   let body: unknown;
   try {
     body = await request.json();
@@ -48,6 +35,21 @@ export async function POST(request: Request) {
     || pagePath.includes("#")
     || /[\r\n]/.test(pagePath)) {
     return NextResponse.json({ error: "Analytics event is invalid." }, { status: 400 });
+  }
+  if (eventType === "appointment_submit") {
+    const hasConsent = request.headers.get("cookie")?.split(";")
+      .some((part) => part.trim() === "roar_analytics_consent=1");
+    if (!hasConsent) return NextResponse.json({ error: "Analytics consent is required." }, { status: 403 });
+    const clientIp = getCmsClientIp(request);
+    if (clientIp) {
+      const rateLimit = await consumeCmsRateLimit("analytics-events", clientIp, 120, 60 * 60);
+      if (!rateLimit.allowed) {
+        return NextResponse.json(
+          { error: "Too many analytics events were submitted." },
+          { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds), "Cache-Control": "no-store" } },
+        );
+      }
+    }
   }
   const database = getCmsDatabase();
   await database.prepare("INSERT INTO cms_analytics_events (id, event_type, page_path) VALUES (?, ?, ?)")

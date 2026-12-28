@@ -13,17 +13,28 @@ declare global {
   }
 }
 
-export function recordOptedInAnalytics(eventType: "page_view" | "appointment_submit", pagePath: string): void {
+function sendAnalyticsEvent(eventType: "page_view" | "appointment_submit", pagePath: string): void {
+  void fetch("/api/analytics", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: eventType === "appointment_submit" ? "same-origin" : "omit",
+    referrerPolicy: "no-referrer",
+    cache: "no-store",
+    keepalive: true,
+    body: JSON.stringify({ eventType, pagePath }),
+  }).then((response) => {
+    if (!response.ok) console.error("Unable to record site analytics.");
+  }).catch((error: unknown) => console.error("Unable to record site analytics.", error));
+}
+
+export function recordAnonymousPageView(pagePath: string): void {
+  sendAnalyticsEvent("page_view", pagePath);
+}
+
+export function recordOptedInAnalytics(eventType: "appointment_submit", pagePath: string): void {
   try {
     if (localStorage.getItem(consentKey) !== "accepted") return;
-    void fetch("/api/analytics", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
-      body: JSON.stringify({ eventType, pagePath }),
-    }).then((response) => {
-      if (!response.ok) console.error("Unable to record opted-in site analytics.");
-    }).catch((error: unknown) => console.error("Unable to record opted-in site analytics.", error));
+    sendAnalyticsEvent(eventType, pagePath);
   } catch (error) {
     console.error("Unable to read analytics consent.", error);
   }
@@ -34,6 +45,7 @@ export function AnalyticsConsent() {
   const [consent, setConsent] = useState<"accepted" | "declined" | null>(null);
   const [showPrompt, setShowPrompt] = useState(false);
   const lastTrackedPath = useRef("");
+  const lastGoogleTrackedPath = useRef("");
 
   useEffect(() => {
     try {
@@ -89,9 +101,15 @@ export function AnalyticsConsent() {
   }, [consent, pathname]);
 
   useEffect(() => {
-    if (consent === "accepted" && pathname && pathname !== lastTrackedPath.current && !pathname.startsWith("/admin")) {
+    if (pathname && pathname !== lastTrackedPath.current && !pathname.startsWith("/admin")) {
       lastTrackedPath.current = pathname;
-      recordOptedInAnalytics("page_view", pathname);
+      recordAnonymousPageView(pathname);
+    }
+  }, [pathname]);
+
+  useEffect(() => {
+    if (consent === "accepted" && pathname && pathname !== lastGoogleTrackedPath.current && !pathname.startsWith("/admin")) {
+      lastGoogleTrackedPath.current = pathname;
       window.gtag?.("event", "page_view", { page_path: pathname });
     }
   }, [consent, pathname]);
@@ -133,7 +151,7 @@ export function AnalyticsConsent() {
         <div className="privacy-consent-copy">
           <p className="privacy-consent-eyebrow">Your privacy</p>
           <h2>Cookie preferences</h2>
-          <p>We use essential storage to remember your choice. If you agree, we’ll also collect visit and appointment totals and use Google Analytics to measure page usage. Google may use cookies and process device and usage data. Advertising features are not enabled.</p>
+          <p>We count public page views by page and time without attaching an IP address, cookies, referrer, or visitor identifier. This count happens whether you accept or reject optional analytics. If you accept, we also use Google Analytics and include appointment submissions in conversion totals. Google may use cookies and process device and usage data. Advertising features are not enabled.</p>
         </div>
         <div className="privacy-consent-actions">
           <button type="button" onClick={() => void choose("declined")} className="privacy-consent-secondary">Reject optional</button>

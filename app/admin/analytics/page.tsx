@@ -116,7 +116,7 @@ export default function AnalyticsPage() {
         </div>
       </header>
       <p className="rounded-lg border border-cms-border bg-[#ede9dd] p-3 text-sm text-cms-text">
-        Page views are counted only for visitors who opt in; historical views before tracking began cannot be backfilled, and GA4 reports are not imported. Request totals count currently stored forms and can decrease if an enquiry is deleted. These metrics do not store IP addresses, precise locations, referrers, or visitor profiles. Anonymous analytics events are deleted after 12 months.
+        Public page views are counted anonymously regardless of optional analytics choice; historical views before this tracking change cannot be backfilled, and GA4 reports are not imported. Appointment conversion events and Google Analytics require opt-in. Request totals count currently stored forms and can decrease if an enquiry is deleted. Page-view records contain no IP address, precise location, referrer, or visitor profile. Analytics events are deleted after 12 months.
       </p>
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
         {error}{data && lastUpdated ? ` Showing the last successful ${data.rangeDays}-day results, updated ${lastUpdated.toLocaleTimeString()}.` : ""}
