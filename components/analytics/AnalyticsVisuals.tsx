@@ -12,8 +12,11 @@ const chartTop = 14;
 const chartBottom = chartHeight - 24;
 
 function dateLabel(value: string): string {
-  const [, month, day] = value.split("-");
-  return `${month}/${day}`;
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "UTC",
+    day: "2-digit",
+    month: "short",
+  }).format(new Date(`${value}T00:00:00.000Z`));
 }
 
 function TrendPlot({
@@ -90,7 +93,7 @@ export function AnalyticsTrendCharts({ days }: { days: DailyAnalyticsPoint[] }) 
   return (
     <div className="grid gap-6 p-5 lg:grid-cols-2">
       <TrendPlot title="Anonymous page views" values={views} color="#8d6b57" fill="rgba(141, 107, 87, 0.12)" dates={dates} tickIndices={tickIndices} />
-      <TrendPlot title="Appointment requests" values={requests} color="#3f6b52" fill="rgba(63, 107, 82, 0.12)" dates={dates} tickIndices={tickIndices} />
+      <TrendPlot title="Appointment and contact requests" values={requests} color="#3f6b52" fill="rgba(63, 107, 82, 0.12)" dates={dates} tickIndices={tickIndices} />
     </div>
   );
 }

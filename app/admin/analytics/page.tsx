@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { BarChart3, Eye, MailCheck } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { BarChart3, Eye, MailCheck, RefreshCw } from "lucide-react";
 import { AnalyticsTrendCharts, PopularPageBars } from "@/components/analytics/AnalyticsVisuals";
 import { cmsRequest } from "@/services/cms-api";
 
@@ -12,6 +12,7 @@ interface Analytics {
   popularPages: { page_path: string; views: number }[];
   days: { day: string; page_views: number; appointment_requests: number }[];
   rangeDays: number;
+  reportingTimeZone: string;
   retention: string;
 }
 
@@ -20,23 +21,39 @@ export default function AnalyticsPage() {
   const [rangeDays, setRangeDays] = useState(30);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const hasLoaded = useRef(false);
+  const requestId = useRef(0);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const activeRequestId = ++requestId.current;
+    if (hasLoaded.current) setRefreshing(true);
+    else setLoading(true);
     try {
       const result = await cmsRequest<{ data: Analytics }>(`/api/cms/analytics?days=${rangeDays}`);
+      if (activeRequestId !== requestId.current) return;
       setData(result.data);
       setError("");
+      setLastUpdated(new Date());
     } catch (loadError) {
+      if (activeRequestId !== requestId.current) return;
       setError(loadError instanceof Error ? loadError.message : "Unable to load analytics.");
     } finally {
-      setLoading(false);
+      if (activeRequestId === requestId.current) {
+        hasLoaded.current = true;
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [rangeDays]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    const interval = window.setInterval(() => void load(), 30_000);
+    return () => window.clearInterval(interval);
+  }, [load]);
 
-  const maximum = Math.max(1, ...(data?.days.map((day) => day.page_views) ?? []));
   const comparisonLabel = `vs previous ${rangeDays}-day period`;
   const changeLabel = (change: number | null | undefined) => change === null || change === undefined
     ? "No prior-period baseline"
@@ -44,23 +61,23 @@ export default function AnalyticsPage() {
   const metrics = [
     {
       label: "Anonymous page views",
-      value: data?.totals.page_views ?? 0,
-      comparison: changeLabel(data?.change.page_views),
+      value: data ? data.totals.page_views : "—",
+      comparison: data ? changeLabel(data.change.page_views) : "No data available",
       current: data?.totals.page_views ?? 0,
       previous: data?.previous.page_views ?? 0,
       icon: Eye,
       tone: "text-[#695f53] bg-[#ede9dd]",
     },
     {
-      label: "Appointment requests",
-      value: data?.totals.appointment_requests ?? 0,
-      comparison: changeLabel(data?.change.appointment_requests),
+      label: "Appointment & contact requests",
+      value: data ? data.totals.appointment_requests : "—",
+      comparison: data ? changeLabel(data.change.appointment_requests) : "No data available",
       current: data?.totals.appointment_requests ?? 0,
       previous: data?.previous.appointment_requests ?? 0,
       icon: MailCheck,
       tone: "text-emerald-700 bg-emerald-50",
     },
-    { label: "Appointment requests / views", value: data?.totals.conversion_rate == null ? "—" : `${data.totals.conversion_rate}%`, comparison: "Anonymous opted-in events, not unique visitors", icon: BarChart3, tone: "text-cms-primary bg-cms-background" },
+    { label: "Opted-in request rate", value: !data || data.totals.conversion_rate == null ? "—" : `${data.totals.conversion_rate}%`, comparison: data ? "Consent-based request events / page views" : "No data available", icon: BarChart3, tone: "text-cms-primary bg-cms-background" },
   ];
 
   return (
@@ -69,29 +86,49 @@ export default function AnalyticsPage() {
         <p className="text-sm font-semibold uppercase tracking-wider text-cms-primary">Website insights</p>
         <h1 className="mt-1 text-3xl font-bold text-cms-text">Analytics</h1>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-cms-muted">Consent-based, anonymous totals with a previous-period comparison.</p>
-          <label className="text-sm font-medium text-cms-text">
-            <span className="sr-only">Analytics date range</span>
-            <select value={rangeDays} onChange={(event) => setRangeDays(Number(event.target.value))} className="rounded-lg border border-cms-border bg-cms-surface px-3 py-2">
-              <option value={7}>Last 7 days</option>
-              <option value={30}>Last 30 days</option>
-              <option value={90}>Last 90 days</option>
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-cms-muted">Reports use {data?.reportingTimeZone ?? "Asia/Kolkata"} (IST). Page views require consent; auto-refreshes every 30 seconds.</p>
+            <div className="flex flex-wrap items-center gap-3">
+              {lastUpdated && <span className="text-xs text-cms-muted">Updated {lastUpdated.toLocaleTimeString()}</span>}
+              <button type="button" onClick={() => void load()} disabled={loading || refreshing} className="inline-flex items-center gap-2 rounded-lg border border-cms-border bg-cms-surface px-3 py-2 text-sm font-medium text-cms-text disabled:opacity-60">
+                <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} /> Refresh
+              </button>
+              <label className="text-sm font-medium text-cms-text">
+                <span className="sr-only">Analytics date range</span>
+                <select
+                  value={rangeDays}
+                  onChange={(event) => {
+                    requestId.current += 1;
+                    setData(null);
+                    setError("");
+                    setLastUpdated(null);
+                    setRangeDays(Number(event.target.value));
+                  }}
+                  className="rounded-lg border border-cms-border bg-cms-surface px-3 py-2"
+                >
+                  <option value={7}>Last 7 days</option>
+                  <option value={30}>Last 30 days</option>
+                  <option value={90}>Last 90 days</option>
+                </select>
+              </label>
+            </div>
+          </div>
         </div>
       </header>
       <p className="rounded-lg border border-cms-border bg-[#ede9dd] p-3 text-sm text-cms-text">
-        Only visitors who opt in are counted. No IP address, advertising or tracking cookies, precise location, referrer, or individual visitor profile is stored. Raw anonymous events are deleted after 12 months.
+        Page views are counted only for visitors who opt in; historical views before tracking began cannot be backfilled, and GA4 reports are not imported. Request totals count currently stored forms and can decrease if an enquiry is deleted. These metrics do not store IP addresses, precise locations, referrers, or visitor profiles. Anonymous analytics events are deleted after 12 months.
       </p>
-      {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+        {error}{data && lastUpdated ? ` Showing the last successful ${data.rangeDays}-day results, updated ${lastUpdated.toLocaleTimeString()}.` : ""}
+      </p>}
       <section aria-label="Website metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {metrics.map(({ label, value, comparison, current, previous, icon: Icon, tone }) => <article key={label} className="rounded-xl border border-cms-border bg-cms-surface p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <p className="text-sm text-cms-muted">{label}</p><span className={`rounded-xl p-2 ${tone}`}><Icon size={19} /></span>
           </div>
-          <p className="mt-4 text-3xl font-bold text-cms-text">{loading ? "—" : value}</p>
+          <p className="mt-4 text-3xl font-bold text-cms-text">{loading && !data ? "—" : value}</p>
           <p className="mt-2 text-xs text-cms-muted">{comparison}</p>
-          {typeof current === "number" && typeof previous === "number" && <div className="mt-4 space-y-2" aria-label={`${label} period comparison`}>
+          {data && typeof current === "number" && typeof previous === "number" && <div className="mt-4 space-y-2" aria-label={`${label} period comparison`}>
             {[
               { name: `Current ${rangeDays} days`, amount: current, color: "bg-cms-primary" },
               { name: `Previous ${rangeDays} days`, amount: previous, color: "bg-[#c9c0b5]" },
@@ -110,12 +147,12 @@ export default function AnalyticsPage() {
       </section>
       <div className="space-y-6">
         <section className="rounded-xl border border-cms-border bg-cms-surface shadow-sm">
-          <div className="flex items-center gap-2 border-b border-cms-border px-5 py-4"><BarChart3 size={18} className="text-cms-primary" /><div><h2 className="font-semibold text-cms-text">Daily activity</h2><p className="mt-1 text-sm text-cms-muted">Trends for the last {rangeDays} days. Each chart uses its own scale.</p></div></div>
-          <AnalyticsTrendCharts days={data?.days ?? []} />
+          <div className="flex items-center gap-2 border-b border-cms-border px-5 py-4"><BarChart3 size={18} className="text-cms-primary" /><div><h2 className="font-semibold text-cms-text">Daily activity</h2><p className="mt-1 text-sm text-cms-muted">Trends for the last {data?.rangeDays ?? rangeDays} days. Each chart uses its own scale.</p></div></div>
+          {data ? <AnalyticsTrendCharts days={data.days} /> : <p className="p-5 text-sm text-cms-muted">{loading || refreshing ? "Loading analytics data…" : "Analytics trend data is unavailable."}</p>}
         </section>
         <section className="rounded-xl border border-cms-border bg-cms-surface shadow-sm">
-          <div className="border-b border-cms-border px-5 py-4"><h2 className="font-semibold text-cms-text">Popular pages</h2><p className="mt-1 text-sm text-cms-muted">Share of opted-in page views over the last {rangeDays} days.</p></div>
-          <PopularPageBars pages={data?.popularPages ?? []} totalViews={data?.totals.page_views ?? 0} />
+          <div className="border-b border-cms-border px-5 py-4"><h2 className="font-semibold text-cms-text">Popular pages</h2><p className="mt-1 text-sm text-cms-muted">Share of opted-in page views over the last {data?.rangeDays ?? rangeDays} days.</p></div>
+          {data ? <PopularPageBars pages={data.popularPages} totalViews={data.totals.page_views} /> : <p className="p-5 text-sm text-cms-muted">{loading || refreshing ? "Loading page data…" : "Popular page data is unavailable."}</p>}
         </section>
       </div>
     </div>

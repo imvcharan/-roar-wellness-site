@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isCmsAdmin } from "@/lib/cms-auth";
+import { cmsAnalyticsReportingTimeZone, getCmsAnalyticsPeriod } from "@/lib/cms-analytics-date";
 import { getCmsDatabase } from "@/lib/cms-db";
 
 export const runtime = "nodejs";
@@ -7,33 +8,44 @@ export const runtime = "nodejs";
 interface Totals {
   page_views: number | null;
   appointment_requests: number | null;
-}
-
-function utcDate(value: Date): string {
-  return value.toISOString().slice(0, 10);
+  opted_in_appointment_requests: number | null;
 }
 
 async function periodTotals(start: string, end: string): Promise<Totals> {
-  const result = await getCmsDatabase().prepare(`
-    SELECT
-      SUM(CASE WHEN event_type = 'page_view' THEN 1 ELSE 0 END) AS page_views,
-      SUM(CASE WHEN event_type = 'appointment_submit' THEN 1 ELSE 0 END) AS appointment_requests
-    FROM cms_analytics_events
-    WHERE created_at >= ? AND created_at < ?
-  `).get(start, end);
+  const database = getCmsDatabase();
+  const [pageViews, appointmentRequests, optedInAppointmentRequests] = await Promise.all([
+    database.prepare(`
+      SELECT COUNT(*) AS page_views
+      FROM cms_analytics_events
+      WHERE event_type = 'page_view' AND created_at >= ? AND created_at < ?
+    `).get(start, end),
+    database.prepare(`
+      SELECT COUNT(*) AS appointment_requests
+      FROM cms_enquiries
+      WHERE created_at >= ? AND created_at < ?
+    `).get(start, end),
+    database.prepare(`
+      SELECT COUNT(*) AS opted_in_appointment_requests
+      FROM cms_analytics_events
+      WHERE event_type = 'appointment_submit' AND created_at >= ? AND created_at < ?
+    `).get(start, end),
+  ]);
   return {
-    page_views: typeof result?.page_views === "number" ? result.page_views : null,
-    appointment_requests: typeof result?.appointment_requests === "number" ? result.appointment_requests : null,
+    page_views: typeof pageViews?.page_views === "number" ? pageViews.page_views : null,
+    appointment_requests: typeof appointmentRequests?.appointment_requests === "number" ? appointmentRequests.appointment_requests : null,
+    opted_in_appointment_requests: typeof optedInAppointmentRequests?.opted_in_appointment_requests === "number"
+      ? optedInAppointmentRequests.opted_in_appointment_requests
+      : null,
   };
 }
 
 function conversionRate(totals: Totals): number | null {
   const views = totals.page_views ?? 0;
-  return views ? Number((((totals.appointment_requests ?? 0) / views) * 100).toFixed(2)) : null;
+  return views ? Number((((totals.opted_in_appointment_requests ?? 0) / views) * 100).toFixed(2)) : null;
 }
 
 function percentChange(current: number, previous: number): number | null {
-  if (!previous) return current ? null : 0;
+  if (!previous) return null;
   return Number((((current - previous) / previous) * 100).toFixed(1));
 }
 
@@ -42,17 +54,10 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const requestedDays = Number(url.searchParams.get("days") || 30);
   const days = [7, 30, 90].includes(requestedDays) ? requestedDays : 30;
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  const endDate = new Date(today);
-  endDate.setUTCDate(endDate.getUTCDate() + 1);
-  const startDate = new Date(today);
-  startDate.setUTCDate(startDate.getUTCDate() - days + 1);
-  const previousStartDate = new Date(startDate);
-  previousStartDate.setUTCDate(previousStartDate.getUTCDate() - days);
-  const start = `${utcDate(startDate)}T00:00:00.000Z`;
-  const end = `${utcDate(endDate)}T00:00:00.000Z`;
-  const previousStart = `${utcDate(previousStartDate)}T00:00:00.000Z`;
+  const period = getCmsAnalyticsPeriod(new Date(), days);
+  const start = period.start.toISOString();
+  const end = period.end.toISOString();
+  const previousStart = period.previousStart.toISOString();
   const [previous, totals] = await Promise.all([
     periodTotals(previousStart, start),
     periodTotals(start, end),
@@ -64,20 +69,29 @@ export async function GET(request: Request) {
     WHERE event_type = 'page_view' AND created_at >= ? AND created_at < ?
     GROUP BY page_path ORDER BY views DESC, page_path LIMIT 10
   `).all(start, end);
-  const recordedDays = await database.prepare(`
-    SELECT substr(created_at, 1, 10) AS day,
-      SUM(CASE WHEN event_type = 'page_view' THEN 1 ELSE 0 END) AS page_views,
-      SUM(CASE WHEN event_type = 'appointment_submit' THEN 1 ELSE 0 END) AS appointment_requests
-    FROM cms_analytics_events
-    WHERE created_at >= ? AND created_at < ?
-    GROUP BY substr(created_at, 1, 10) ORDER BY day
-  `).all(start, end) as { day: string; page_views: number; appointment_requests: number }[];
-  const dayLookup = new Map(recordedDays.map((day) => [day.day, day]));
-  const daily = Array.from({ length: days }, (_, index) => {
-    const date = new Date(startDate);
-    date.setUTCDate(date.getUTCDate() + index);
-    const day = utcDate(date);
-    return dayLookup.get(day) ?? { day, page_views: 0, appointment_requests: 0 };
+  const reportingDaySql = `to_char(created_at::timestamptz AT TIME ZONE '${cmsAnalyticsReportingTimeZone}', 'YYYY-MM-DD')`;
+  const [recordedViews, recordedRequests] = await Promise.all([
+    database.prepare(`
+      SELECT ${reportingDaySql} AS day, COUNT(*) AS page_views
+      FROM cms_analytics_events
+      WHERE event_type = 'page_view' AND created_at >= ? AND created_at < ?
+      GROUP BY ${reportingDaySql} ORDER BY day
+    `).all<{ day: string; page_views: number }>(start, end),
+    database.prepare(`
+      SELECT ${reportingDaySql} AS day, COUNT(*) AS appointment_requests
+      FROM cms_enquiries
+      WHERE created_at >= ? AND created_at < ?
+      GROUP BY ${reportingDaySql} ORDER BY day
+    `).all<{ day: string; appointment_requests: number }>(start, end),
+  ]);
+  const viewsByDay = new Map(recordedViews.map((day) => [day.day, day.page_views]));
+  const requestsByDay = new Map(recordedRequests.map((day) => [day.day, day.appointment_requests]));
+  const daily = period.dailyDates.map((day) => {
+    return {
+      day,
+      page_views: viewsByDay.get(day) ?? 0,
+      appointment_requests: requestsByDay.get(day) ?? 0,
+    };
   });
   const currentViews = totals.page_views ?? 0;
   const currentRequests = totals.appointment_requests ?? 0;
@@ -94,6 +108,7 @@ export async function GET(request: Request) {
       popularPages,
       days: daily,
       rangeDays: days,
+      reportingTimeZone: cmsAnalyticsReportingTimeZone,
       retention: "12 months",
     },
   }, { headers: { "Cache-Control": "no-store, max-age=0" } });
