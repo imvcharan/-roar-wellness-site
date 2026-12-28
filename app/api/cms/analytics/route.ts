@@ -63,12 +63,22 @@ export async function GET(request: Request) {
     periodTotals(start, end),
   ]);
   const database = getCmsDatabase();
-  const popularPages = await database.prepare(`
-    SELECT page_path, COUNT(*) AS views
-    FROM cms_analytics_events
-    WHERE event_type = 'page_view' AND created_at >= ? AND created_at < ?
-    GROUP BY page_path ORDER BY views DESC, page_path LIMIT 10
-  `).all(start, end);
+  const [popularPages, latestPageView] = await Promise.all([
+    database.prepare(`
+      SELECT page_path, COUNT(*) AS views
+      FROM cms_analytics_events
+      WHERE event_type = 'page_view' AND created_at >= ? AND created_at < ?
+      GROUP BY page_path ORDER BY views DESC, page_path LIMIT 10
+    `).all(start, end),
+    database.prepare(`
+      SELECT to_char(
+        MAX(created_at::timestamptz) AT TIME ZONE 'UTC',
+        'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'
+      ) AS latest_page_view_at
+      FROM cms_analytics_events
+      WHERE event_type = 'page_view'
+    `).get<{ latest_page_view_at: string | null }>(),
+  ]);
   const reportingDaySql = `to_char(created_at::timestamptz AT TIME ZONE '${cmsAnalyticsReportingTimeZone}', 'YYYY-MM-DD')`;
   const [recordedViews, recordedRequests] = await Promise.all([
     database.prepare(`
@@ -106,6 +116,7 @@ export async function GET(request: Request) {
         appointment_requests: percentChange(currentRequests, previousRequests),
       },
       popularPages,
+      latestPageViewAt: latestPageView?.latest_page_view_at ?? null,
       days: daily,
       rangeDays: days,
       reportingTimeZone: cmsAnalyticsReportingTimeZone,

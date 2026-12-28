@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { isCmsSameOriginRequest } from "@/lib/cms-origin";
 
 export async function POST(request: Request) {
-  if (request.headers.get("origin") !== new URL(request.url).origin) {
+  if (!isCmsSameOriginRequest(request)) {
     return NextResponse.json({ error: "Same-origin requests only." }, { status: 403 });
   }
   let body: unknown;

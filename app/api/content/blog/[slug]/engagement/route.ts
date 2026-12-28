@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
+import { isCmsSameOriginRequest } from "@/lib/cms-origin";
 import { getCmsDatabase, findContentBySlug, listContent } from "@/lib/cms-db";
 import { getCmsClientIp } from "@/lib/cms-client-ip";
 import { consumeCmsRateLimit } from "@/lib/cms-rate-limit";
@@ -51,7 +52,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ slug: string }> },
 ) {
-  if (request.headers.get("origin") !== new URL(request.url).origin) {
+  if (!isCmsSameOriginRequest(request)) {
     return NextResponse.json({ error: "This action must come from the same website." }, { status: 403 });
   }
   if (Number(request.headers.get("content-length") || 0) > 4096) {

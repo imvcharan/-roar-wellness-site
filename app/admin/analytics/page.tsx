@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BarChart3, Eye, MailCheck, RefreshCw } from "lucide-react";
 import { AnalyticsTrendCharts, PopularPageBars } from "@/components/analytics/AnalyticsVisuals";
+import { readAnalyticsDeliveryStatus, type AnalyticsDeliveryStatus } from "@/components/site/AnalyticsConsent";
 import { cmsRequest } from "@/services/cms-api";
 
 interface Analytics {
@@ -13,7 +14,16 @@ interface Analytics {
   days: { day: string; page_views: number; appointment_requests: number }[];
   rangeDays: number;
   reportingTimeZone: string;
+  latestPageViewAt: string | null;
   retention: string;
+}
+
+function formatAnalyticsDate(value: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone,
+  }).format(new Date(value));
 }
 
 export default function AnalyticsPage() {
@@ -23,6 +33,7 @@ export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [deliveryStatus, setDeliveryStatus] = useState<AnalyticsDeliveryStatus | null>(null);
   const hasLoaded = useRef(false);
   const requestId = useRef(0);
 
@@ -53,6 +64,17 @@ export default function AnalyticsPage() {
     const interval = window.setInterval(() => void load(), 30_000);
     return () => window.clearInterval(interval);
   }, [load]);
+
+  useEffect(() => {
+    const updateStatus = () => setDeliveryStatus(readAnalyticsDeliveryStatus());
+    updateStatus();
+    window.addEventListener("storage", updateStatus);
+    window.addEventListener("roar:analytics-delivery-status", updateStatus);
+    return () => {
+      window.removeEventListener("storage", updateStatus);
+      window.removeEventListener("roar:analytics-delivery-status", updateStatus);
+    };
+  }, []);
 
   const comparisonLabel = `vs previous ${rangeDays}-day period`;
   const changeLabel = (change: number | null | undefined) => change === null || change === undefined
@@ -87,7 +109,7 @@ export default function AnalyticsPage() {
         <h1 className="mt-1 text-3xl font-bold text-cms-text">Analytics</h1>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-cms-muted">Reports use {data?.reportingTimeZone ?? "Asia/Kolkata"} (IST). Page views require consent; auto-refreshes every 30 seconds.</p>
+            <p className="text-sm text-cms-muted">Reports use {data?.reportingTimeZone ?? "Asia/Kolkata"} (IST). Public page views are counted; optional analytics requires consent.</p>
             <div className="flex flex-wrap items-center gap-3">
               {lastUpdated && <span className="text-xs text-cms-muted">Updated {lastUpdated.toLocaleTimeString()}</span>}
               <button type="button" onClick={() => void load()} disabled={loading || refreshing} className="inline-flex items-center gap-2 rounded-lg border border-cms-border bg-cms-surface px-3 py-2 text-sm font-medium text-cms-text disabled:opacity-60">
@@ -116,10 +138,16 @@ export default function AnalyticsPage() {
         </div>
       </header>
       <p className="rounded-lg border border-cms-border bg-[#ede9dd] p-3 text-sm text-cms-text">
-        Public page views are counted anonymously regardless of optional analytics choice; historical views before this tracking change cannot be backfilled, and GA4 reports are not imported. Appointment conversion events and Google Analytics require opt-in. Request totals count currently stored forms and can decrease if an enquiry is deleted. Page-view records contain no IP address, precise location, referrer, or visitor profile. Analytics events are deleted after 12 months.
+        Public page views are counted regardless of optional analytics choice; historical views before this tracking change cannot be backfilled, and GA4 reports are not imported. Appointment conversion events and Google Analytics require opt-in. Request totals count currently stored forms and can decrease if an enquiry is deleted. Page-view records contain no IP address, precise location, referrer, or visitor profile. A keyed IP hash is used separately for rate limiting; analytics events are deleted after 12 months.
       </p>
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
         {error}{data && lastUpdated ? ` Showing the last successful ${data.rangeDays}-day results, updated ${lastUpdated.toLocaleTimeString()}.` : ""}
+      </p>}
+      {data && <p role="status" className="rounded-lg border border-cms-border bg-cms-surface px-4 py-3 text-sm text-cms-muted">
+        {data.latestPageViewAt
+          ? `Latest page view received: ${formatAnalyticsDate(data.latestPageViewAt, data.reportingTimeZone)}.`
+          : "No page-view event has reached the analytics API yet."}
+        {deliveryStatus && ` Last event from this browser ${deliveryStatus.status === "recorded" ? "was recorded" : `failed${deliveryStatus.httpStatus ? ` (HTTP ${deliveryStatus.httpStatus})` : ""}`} at ${formatAnalyticsDate(deliveryStatus.attemptedAt, data.reportingTimeZone)}.`}
       </p>}
       <section aria-label="Website metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {metrics.map(({ label, value, comparison, current, previous, icon: Icon, tone }) => <article key={label} className="rounded-xl border border-cms-border bg-cms-surface p-5 shadow-sm">

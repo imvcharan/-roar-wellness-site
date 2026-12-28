@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/appointment-validation.test.ts tests/cms-validation.test.ts tests/cms-date.test.ts tests/cms-analytics-date.test.ts tests/cms-routes.test.ts tests/cms-backup-crypto.test.ts tests/cms-content-create.test.ts tests/cms-engagement.test.ts tests/cms-media-health.test.ts tests/cms-notifications.test.ts tests/cms-settings.test.ts tests/cms-client-ip.test.ts tests/cms-totp-encryption.test.ts tests/cms-postgres.test.ts",
+    "test": "tsx --test tests/appointment-validation.test.ts tests/cms-validation.test.ts tests/cms-date.test.ts tests/cms-analytics-date.test.ts tests/cms-origin.test.ts tests/cms-routes.test.ts tests/cms-backup-crypto.test.ts tests/cms-content-create.test.ts tests/cms-engagement.test.ts tests/cms-media-health.test.ts tests/cms-notifications.test.ts tests/cms-settings.test.ts tests/cms-client-ip.test.ts tests/cms-totp-encryption.test.ts tests/cms-postgres.test.ts",
     "cms:backup": "tsx scripts/cms-backup.ts",
     "cms:backup:check": "tsx scripts/check-cms-backup.ts",
     "cms:backup:decrypt": "tsx scripts/decrypt-cms-backup.ts",
