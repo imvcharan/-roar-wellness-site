@@ -45,3 +45,17 @@ export function getCmsAnalyticsYearPeriod(year: number) {
     end: new Date(`${year + 1}-01-01T00:00:00+05:30`),
   };
 }
+
+export function getCmsAnalyticsMonthPeriod(year: number, month: number) {
+  if (!Number.isInteger(year) || year < 2000 || year > 9998) {
+    throw new RangeError("Analytics year must be a four-digit calendar year.");
+  }
+  if (!Number.isInteger(month) || month < 1 || month > 12) {
+    throw new RangeError("Analytics month must be between 1 and 12.");
+  }
+  const start = new Date(`${year}-${String(month).padStart(2, "0")}-01T00:00:00+05:30`);
+  const endYear = month === 12 ? year + 1 : year;
+  const endMonth = month === 12 ? 1 : month + 1;
+  const end = new Date(`${endYear}-${String(endMonth).padStart(2, "0")}-01T00:00:00+05:30`);
+  return { start, end };
+}

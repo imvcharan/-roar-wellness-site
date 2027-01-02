@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   cmsAnalyticsReportingTimeZone,
   getCmsAnalyticsPeriod,
+  getCmsAnalyticsMonthPeriod,
   getCmsAnalyticsYearPeriod,
 } from "../lib/cms-analytics-date";
 
@@ -37,6 +38,21 @@ describe("CMS analytics reporting periods", () => {
 
     assert.equal(period.start.toISOString(), "2025-12-31T18:30:00.000Z");
     assert.equal(period.end.toISOString(), "2026-12-31T18:30:00.000Z");
+  });
+
+  it("uses IST calendar-month boundaries, including year rollover", () => {
+    const february = getCmsAnalyticsMonthPeriod(2027, 2);
+    assert.equal(february.start.toISOString(), "2027-01-31T18:30:00.000Z");
+    assert.equal(february.end.toISOString(), "2027-02-28T18:30:00.000Z");
+
+    const december = getCmsAnalyticsMonthPeriod(2026, 12);
+    assert.equal(december.start.toISOString(), "2026-11-30T18:30:00.000Z");
+    assert.equal(december.end.toISOString(), "2026-12-31T18:30:00.000Z");
+  });
+
+  it("rejects invalid months", () => {
+    assert.throws(() => getCmsAnalyticsMonthPeriod(2026, 0), RangeError);
+    assert.throws(() => getCmsAnalyticsMonthPeriod(2026, 13), RangeError);
   });
 
   it("rejects years outside the supported four-digit range", () => {
