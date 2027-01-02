@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, MapPin } from "lucide-react";
 import { cmsRequest } from "@/services/cms-api";
 
@@ -36,8 +36,10 @@ export default function ActivityPage() {
   const [page, setPage] = useState(1);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const requestId = useRef(0);
 
   const load = useCallback(async () => {
+    const activeRequestId = ++requestId.current;
     setLoading(true);
     try {
       const params = new URLSearchParams({ page: String(page) });
@@ -46,17 +48,22 @@ export default function ActivityPage() {
       if (from) params.set("from", from);
       if (to) params.set("to", to);
       const response = await cmsRequest<ActivityResponse>(`/api/cms/activity?${params.toString()}`);
+      if (activeRequestId !== requestId.current) return;
       setResult(response);
       setError("");
       if (response.pagination.page !== page) setPage(response.pagination.page);
     } catch (loadError) {
+      if (activeRequestId !== requestId.current) return;
       setError(loadError instanceof Error ? loadError.message : "Unable to load the activity log.");
     } finally {
-      setLoading(false);
+      if (activeRequestId === requestId.current) setLoading(false);
     }
   }, [action, from, page, search, to]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    return () => { requestId.current += 1; };
+  }, [load]);
 
   return (
     <div className="space-y-6">

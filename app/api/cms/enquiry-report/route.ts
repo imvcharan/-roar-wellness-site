@@ -35,61 +35,16 @@ export async function GET(request: Request) {
   const start = period.start.toISOString();
   const end = period.end.toISOString();
   const database = getCmsDatabase();
-  const [totals, monthly, sources, statuses] = await Promise.all([
-    database.prepare(`
-      SELECT COUNT(*) AS enquiries,
-        SUM(CASE WHEN o.sent_at IS NOT NULL THEN 1 ELSE 0 END) AS email_sent,
-        SUM(CASE WHEN o.enquiry_id IS NOT NULL AND o.sent_at IS NULL AND o.attempts = 0 THEN 1 ELSE 0 END) AS email_pending,
-        SUM(CASE WHEN o.enquiry_id IS NOT NULL AND o.sent_at IS NULL AND o.attempts BETWEEN 1 AND 7 THEN 1 ELSE 0 END) AS email_retrying,
-        SUM(CASE WHEN o.enquiry_id IS NOT NULL AND o.sent_at IS NULL AND o.attempts >= 8 THEN 1 ELSE 0 END) AS email_failed,
-        SUM(CASE WHEN o.enquiry_id IS NULL THEN 1 ELSE 0 END) AS email_not_queued
-      FROM cms_enquiries e
-      LEFT JOIN cms_notification_outbox o ON o.enquiry_id = e.id
-      WHERE e.created_at >= ? AND e.created_at < ?
-    `).get(start, end),
-    database.prepare(`
-      SELECT to_char(e.created_at::timestamptz AT TIME ZONE '${cmsAnalyticsReportingTimeZone}', 'YYYY-MM') AS month,
-        COUNT(*) AS enquiries,
-        SUM(CASE WHEN o.sent_at IS NOT NULL THEN 1 ELSE 0 END) AS email_sent
-      FROM cms_enquiries e
-      LEFT JOIN cms_notification_outbox o ON o.enquiry_id = e.id
-      WHERE e.created_at >= ? AND e.created_at < ?
-      GROUP BY month ORDER BY month
-    `).all<{ month: string; enquiries: number; email_sent: number | null }>(start, end),
-    database.prepare(`
-      SELECT source, COUNT(*) AS enquiries
-      FROM cms_enquiries
-      WHERE created_at >= ? AND created_at < ?
-      GROUP BY source ORDER BY enquiries DESC, source
-    `).all<{ source: string; enquiries: number }>(start, end),
-    database.prepare(`
-      SELECT status, COUNT(*) AS enquiries
-      FROM cms_enquiries
-      WHERE created_at >= ? AND created_at < ?
-      GROUP BY status ORDER BY enquiries DESC, status
-    `).all<{ status: string; enquiries: number }>(start, end),
-  ]);
-  const monthlyByKey = new Map(monthly.map((item) => [item.month, item]));
+  const totals = await database.prepare(`
+    SELECT COUNT(*) AS enquiries
+    FROM cms_enquiries
+    WHERE created_at >= ? AND created_at < ?
+  `).get(start, end);
 
   return NextResponse.json({
     data: {
       year,
-      reportingTimeZone: cmsAnalyticsReportingTimeZone,
-      totals: {
-        enquiries: Number(totals?.enquiries ?? 0),
-        emailSent: Number(totals?.email_sent ?? 0),
-        emailPending: Number(totals?.email_pending ?? 0),
-        emailRetrying: Number(totals?.email_retrying ?? 0),
-        emailFailed: Number(totals?.email_failed ?? 0),
-        emailNotQueued: Number(totals?.email_not_queued ?? 0),
-      },
-      monthly: Array.from({ length: 12 }, (_, index) => {
-        const month = `${year}-${String(index + 1).padStart(2, "0")}`;
-        const data = monthlyByKey.get(month);
-        return { month, enquiries: Number(data?.enquiries ?? 0), emailSent: Number(data?.email_sent ?? 0) };
-      }),
-      sources,
-      statuses,
+      totalEnquiries: Number(totals?.enquiries ?? 0),
     },
   }, { headers: { "Cache-Control": "no-store, max-age=0" } });
 }

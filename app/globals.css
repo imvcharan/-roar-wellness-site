@@ -81,6 +81,32 @@
     -ms-overflow-style: none;
   }
   .admin-sidebar-navigation::-webkit-scrollbar { display: none; }
+  .cms-admin-shell :is(input, select, textarea):not(:disabled) {
+    transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
+  }
+  .cms-admin-shell :is(input, select, textarea):not(:disabled):hover { border-color: #b6a08e; }
+  .cms-admin-shell :is(input, select, textarea):focus-visible {
+    border-color: var(--color-cms-primary);
+    outline: 2px solid transparent;
+    box-shadow: 0 0 0 3px rgb(141 107 87 / .2);
+  }
+  .cms-admin-shell :is(button, a[href], summary, [role="button"]):focus-visible {
+    outline: 2px solid #a1806e;
+    outline-offset: 2px;
+  }
+  .cms-admin-shell select {
+    color-scheme: light;
+    accent-color: var(--color-cms-primary);
+  }
+  .cms-admin-shell select option {
+    background-color: var(--color-cms-surface);
+    color: var(--color-cms-text);
+  }
+  .cms-admin-shell select option:checked,
+  .cms-admin-shell select option:hover {
+    background-color: var(--color-cms-primary);
+    color: #fff;
+  }
   .band-light { background: var(--color-cream); }
   .home-theme {
     overflow-x: clip;

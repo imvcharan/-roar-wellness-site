@@ -11,6 +11,8 @@ interface RichTextEditorProps {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  onUploadingChange?: (uploading: boolean) => void;
+  disabled?: boolean;
   validationError?: string;
   maxLength: number;
   rows?: number;
@@ -24,7 +26,7 @@ function containsUnsupportedLayout(html: string): boolean {
   return /<(?:div|iframe|table|video|audio|script|style|figure|section|svg)\b|\[(?:\/?[a-z][^\]]*)\]/i.test(html);
 }
 
-export function RichTextEditor({ id, label, value, onChange, validationError, maxLength, rows = 10 }: RichTextEditorProps) {
+export function RichTextEditor({ id, label, value, onChange, onUploadingChange, disabled = false, validationError, maxLength, rows = 10 }: RichTextEditorProps) {
   const [mode, setMode] = useState<"visual" | "html">(() => containsUnsupportedLayout(value) ? "html" : "visual");
   const [error, setError] = useState("");
   const [imageSelected, setImageSelected] = useState(false);
@@ -35,6 +37,7 @@ export function RichTextEditor({ id, label, value, onChange, validationError, ma
       Image.configure({ allowBase64: false }),
     ],
     content: value,
+    editable: !disabled,
     immediatelyRender: false,
     onUpdate: ({ editor: currentEditor }) => onChange(currentEditor.getHTML()),
     onSelectionUpdate: ({ editor: currentEditor }) => setImageSelected(currentEditor.isActive("image")),
@@ -46,8 +49,12 @@ export function RichTextEditor({ id, label, value, onChange, validationError, ma
     }
   }, [editor, value]);
 
+  useEffect(() => {
+    editor?.setEditable(!disabled);
+  }, [disabled, editor]);
+
   const setLink = () => {
-    if (!editor) return;
+    if (!editor || disabled) return;
     const current = editor.getAttributes("link").href as string | undefined;
     const href = window.prompt("Enter link URL", current || "https://");
     if (href === null) return;
@@ -59,7 +66,7 @@ export function RichTextEditor({ id, label, value, onChange, validationError, ma
   };
 
   const uploadImage = async (file?: File) => {
-    if (!file || !editor) return;
+    if (!file || !editor || disabled) return;
     const altText = window.prompt(
       "Describe what is shown in this image. Leave blank only if the image is decorative.",
       "",
@@ -69,6 +76,7 @@ export function RichTextEditor({ id, label, value, onChange, validationError, ma
       return;
     }
     setError("");
+    onUploadingChange?.(true);
     try {
       const form = new FormData();
       form.set("file", file);
@@ -77,11 +85,13 @@ export function RichTextEditor({ id, label, value, onChange, validationError, ma
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Image upload failed.");
     } finally {
+      onUploadingChange?.(false);
       if (fileInput.current) fileInput.current.value = "";
     }
   };
 
   const editImageAltText = () => {
+    if (disabled) return;
     if (!editor?.isActive("image")) {
       setError("Select an image in the editor before editing its alt text.");
       return;
@@ -97,7 +107,7 @@ export function RichTextEditor({ id, label, value, onChange, validationError, ma
   };
 
   const selectImageFromClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (!(event.target instanceof HTMLImageElement) || !editor?.view.dom.contains(event.target)) return;
+    if (disabled || !(event.target instanceof HTMLImageElement) || !editor?.view.dom.contains(event.target)) return;
     const domPosition = editor.view.posAtDOM(event.target, 0);
     const imageSrc = event.target.getAttribute("src");
     let imagePosition: number | null = null;
@@ -125,18 +135,19 @@ export function RichTextEditor({ id, label, value, onChange, validationError, ma
     <section
       id={id}
       tabIndex={-1}
-      className="cms-rich-editor md:col-span-2"
+      className={`cms-rich-editor md:col-span-2 ${disabled ? "opacity-70" : ""}`}
       aria-label={label}
+      aria-disabled={disabled || undefined}
       aria-invalid={Boolean(validationError) || undefined}
       aria-describedby={validationError && id ? `${id}-error` : undefined}
     >
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm font-medium text-cms-text">{label}</span>
         <div className="flex items-center gap-1 rounded-lg border border-cms-border bg-white p-1" role="group" aria-label={`${label} editing mode`}>
-          <button type="button" onClick={() => setMode("visual")} aria-pressed={mode === "visual"} className={`rounded-md px-2.5 py-1 text-xs font-medium ${mode === "visual" ? "bg-cms-primary text-white" : "text-cms-muted hover:bg-cms-background"}`}>
+          <button type="button" disabled={disabled} onClick={() => setMode("visual")} aria-pressed={mode === "visual"} className={`rounded-md px-2.5 py-1 text-xs font-medium ${mode === "visual" ? "bg-cms-primary text-white" : "text-cms-muted hover:bg-cms-background"} disabled:cursor-not-allowed disabled:opacity-50`}>
             Visual
           </button>
-          <button type="button" onClick={() => setMode("html")} aria-pressed={mode === "html"} className={`rounded-md px-2.5 py-1 text-xs font-medium ${mode === "html" ? "bg-cms-primary text-white" : "text-cms-muted hover:bg-cms-background"}`}>
+          <button type="button" disabled={disabled} onClick={() => setMode("html")} aria-pressed={mode === "html"} className={`rounded-md px-2.5 py-1 text-xs font-medium ${mode === "html" ? "bg-cms-primary text-white" : "text-cms-muted hover:bg-cms-background"} disabled:cursor-not-allowed disabled:opacity-50`}>
             HTML
           </button>
         </div>
@@ -157,19 +168,19 @@ export function RichTextEditor({ id, label, value, onChange, validationError, ma
             <ToolbarButton label="Numbered list" active={editor?.isActive("orderedList") ?? false} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>1. List</ToolbarButton>
             <ToolbarButton label="Block quote" active={editor?.isActive("blockquote") ?? false} onClick={() => editor?.chain().focus().toggleBlockquote().run()}>Quote</ToolbarButton>
             <ToolbarButton label="Add or edit link" active={editor?.isActive("link") ?? false} onClick={setLink}>Link</ToolbarButton>
-            <button type="button" onClick={() => fileInput.current?.click()} className="rounded-md px-2 py-1 text-xs font-medium text-cms-text hover:bg-white">Image</button>
+            <button type="button" disabled={disabled} onClick={() => fileInput.current?.click()} className="rounded-md px-2 py-1 text-xs font-medium text-cms-text hover:bg-white disabled:cursor-not-allowed disabled:opacity-50">Image</button>
             <button
               type="button"
+              disabled={disabled || !editor}
               onMouseDown={(event) => event.preventDefault()}
               onClick={editImageAltText}
-              disabled={!editor}
               aria-pressed={imageSelected}
               title={imageSelected ? "Edit selected image alt text" : "Select an image to edit its alt text"}
               className={`rounded-md px-2 py-1 text-xs font-medium ${imageSelected ? "bg-cms-primary text-white" : "text-cms-text hover:bg-white"} disabled:cursor-not-allowed disabled:opacity-50`}
             >
               Image alt text
             </button>
-            <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/tiff,image/avif" className="sr-only" onChange={(event) => { void uploadImage(event.currentTarget.files?.[0]); }} />
+            <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/tiff,image/avif" className="sr-only" disabled={disabled} onChange={(event) => { void uploadImage(event.currentTarget.files?.[0]); }} />
             <ToolbarButton label="Undo" active={false} onClick={() => editor?.chain().focus().undo().run()}>Undo</ToolbarButton>
             <ToolbarButton label="Redo" active={false} onClick={() => editor?.chain().focus().redo().run()}>Redo</ToolbarButton>
           </div>
@@ -185,6 +196,7 @@ export function RichTextEditor({ id, label, value, onChange, validationError, ma
           rows={rows}
           maxLength={maxLength}
           value={value}
+          disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
           className="w-full rounded-lg border border-cms-border px-3 py-2 font-mono text-xs"
           spellCheck={false}

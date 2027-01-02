@@ -10,6 +10,7 @@ interface MediaImageFieldProps {
   value?: string;
   defaultValue?: string;
   validationError?: string;
+  disabled?: boolean;
   onChange?: (value: string) => void;
   onUploadingChange?: (uploading: boolean) => void;
   previewMode?: "contain" | "cover";
@@ -31,6 +32,7 @@ export function MediaImageField({
   value,
   defaultValue,
   validationError,
+  disabled = false,
   onChange,
   onUploadingChange,
   previewMode = "contain",
@@ -59,7 +61,7 @@ export function MediaImageField({
   };
 
   const upload = async (file?: File) => {
-    if (!file) return;
+    if (!file || disabled) return;
     setUploading(true);
     onUploadingChange?.(true);
     setError("");
@@ -91,6 +93,7 @@ export function MediaImageField({
           inputMode="url"
           value={url}
           onChange={(event) => updateUrl(event.target.value)}
+          disabled={disabled}
           aria-invalid={Boolean(validationError) || undefined}
           aria-describedby={validationError ? `${id}-error` : undefined}
           placeholder="Paste an image URL or upload an image"
@@ -98,18 +101,18 @@ export function MediaImageField({
         />
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <label className={`cursor-pointer rounded-lg border border-cms-border px-3 py-2 text-sm font-medium text-cms-primary hover:bg-cms-background ${uploading ? "pointer-events-none opacity-60" : ""}`}>
+        <label className={`cursor-pointer rounded-lg border border-cms-border px-3 py-2 text-sm font-medium text-cms-primary hover:bg-cms-background ${uploading || disabled ? "pointer-events-none opacity-60" : ""}`}>
           <span aria-live="polite">{uploading ? "Uploading…" : "Upload image"}</span>
           <input
             ref={fileInput}
             className="sr-only"
             type="file"
             accept="image/jpeg,image/png,image/webp,image/gif,image/tiff,image/avif"
-            disabled={uploading}
+            disabled={uploading || disabled}
             onChange={(event) => { void upload(event.currentTarget.files?.[0]); }}
           />
         </label>
-        {url && <button type="button" onClick={() => updateUrl("")} className="text-sm text-cms-muted underline">Remove image</button>}
+        {url && <button type="button" disabled={disabled} onClick={() => updateUrl("")} className="text-sm text-cms-muted underline disabled:opacity-50">Remove image</button>}
         <p className="text-xs text-cms-muted">JPEG, PNG, WebP, GIF, TIFF, or AVIF · maximum 50 MB</p>
       </div>
       {validationError && <p id={`${id}-error`} role="alert" className="text-sm text-red-700">{validationError}</p>}

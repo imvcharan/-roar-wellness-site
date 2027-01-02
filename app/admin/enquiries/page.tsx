@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { History, Mail, Phone, Search, Trash2 } from "lucide-react";
 import { AdminFeedback } from "@/components/admin/AdminFeedback";
 import { EnquiryYearlyReport } from "@/components/admin/EnquiryYearlyReport";
@@ -73,8 +73,10 @@ export default function EnquiriesPage() {
   const [historyById, setHistoryById] = useState<Record<string, EnquiryActivity[]>>({});
   const [historyLoadingId, setHistoryLoadingId] = useState<string | null>(null);
   const [historyErrors, setHistoryErrors] = useState<Record<string, string>>({});
+  const requestId = useRef(0);
 
   const load = useCallback(async () => {
+    const activeRequestId = ++requestId.current;
     setLoading(true);
     try {
       const params = new URLSearchParams({ page: String(page), status: statusFilter, queue: queueFilter });
@@ -83,20 +85,23 @@ export default function EnquiriesPage() {
         cmsRequest<EnquiryResponse>(`/api/cms/enquiries?${params.toString()}`),
         cmsRequest<{ data: StaffUser[] }>("/api/cms/users"),
       ]);
+      if (activeRequestId !== requestId.current) return;
       setResult(enquiryResponse);
       setStaff(usersResponse.data);
       setFollowUpDrafts(Object.fromEntries(enquiryResponse.data.map((item) => [item.id, dateTimeInputValue(item.follow_up_at)])));
       setError("");
       if (enquiryResponse.pagination.page !== page) setPage(enquiryResponse.pagination.page);
     } catch (loadError) {
+      if (activeRequestId !== requestId.current) return;
       setError(loadError instanceof Error ? loadError.message : "Unable to load enquiries.");
     } finally {
-      setLoading(false);
+      if (activeRequestId === requestId.current) setLoading(false);
     }
   }, [page, queueFilter, search, statusFilter]);
 
   useEffect(() => {
     if (filtersReady) void load();
+    return () => { requestId.current += 1; };
   }, [filtersReady, load]);
 
   useEffect(() => {
