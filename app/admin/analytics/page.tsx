@@ -164,9 +164,6 @@ export default function AnalyticsPage() {
           </div>
         </div>
       </header>
-      <p className="rounded-lg border border-cms-border bg-[#ede9dd] p-3 text-sm text-cms-text">
-        Page views and phone/WhatsApp link clicks are anonymous aggregate counts and work whether optional analytics is accepted or declined. Unique browsers and Google Analytics require opt-in; unique-browser counts are approximate and limited to consenting browsers, not verified people. Clicks do not confirm a call connected or a WhatsApp message was sent. No contact form values or raw IP addresses are stored in analytics. Events are deleted after 12 months.
-      </p>
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
         {error}{data && lastUpdated ? ` Showing the last successful ${data.rangeDays}-day results, updated ${lastUpdated.toLocaleTimeString()}.` : ""}
       </p>}

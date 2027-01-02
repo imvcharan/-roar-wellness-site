@@ -287,7 +287,7 @@ export function AnalyticsConsent() {
         <div className="privacy-consent-copy">
           <p className="privacy-consent-eyebrow">Your privacy</p>
           <h2>Cookie preferences</h2>
-          <p>We count public page views and phone/WhatsApp link clicks by page and time without attaching an IP address or visitor identifier to those records. These aggregate counts happen whether you accept or reject optional analytics. A keyed IP hash is used separately for short-term abuse rate limits. If you accept, we also use a random first-party browser ID to estimate unique browsers, Google Analytics, and appointment submissions in conversion totals. The browser ID is not a name or contact detail; counts are approximate and limited to browsers that accept analytics. Google may use cookies and process device and usage data. Advertising features are not enabled.</p>
+          <p>We count page views and phone/WhatsApp clicks with or without consent. If you accept, we also use Google Analytics and count approximate unique browsers and appointment conversions.</p>
         </div>
         <div className="privacy-consent-actions">
           <button type="button" onClick={() => void choose("declined")} className="privacy-consent-secondary">Reject optional</button>
