@@ -5,6 +5,7 @@ import { after, describe, it } from "node:test";
 import { closeCmsDatabase, getCmsDatabase } from "../lib/cms-db.ts";
 import { listCmsContentRevisions } from "../lib/cms-content-revisions.ts";
 import { insertCmsContent } from "../lib/cms-content-create.ts";
+import { migrateCmsAnalyticsEventTypes } from "../lib/cms-analytics-schema.ts";
 import { parseCmsContentInput } from "../lib/cms-validation.ts";
 
 const originalDatabaseUrl = process.env.DATABASE_URL;
@@ -42,6 +43,12 @@ describe("PostgreSQL CMS compatibility", () => {
         created_at TEXT NOT NULL
       )
       ;
+      CREATE TABLE cms_analytics_events (
+        id TEXT PRIMARY KEY,
+        event_type TEXT NOT NULL CHECK (event_type IN ('page_view', 'appointment_submit')),
+        page_path TEXT,
+        created_at TEXT NOT NULL
+      );
       CREATE TABLE content (
         id TEXT PRIMARY KEY, title TEXT, slug TEXT, category_id TEXT, excerpt TEXT, summary TEXT,
         description TEXT, content TEXT, image_url TEXT, image_alt_text TEXT, image_position TEXT,
@@ -98,5 +105,19 @@ describe("PostgreSQL CMS compatibility", () => {
     const deleted = await database.prepare("DELETE FROM content WHERE id = ?").run("content-crud");
     assert.equal(deleted.changes, 1);
     assert.equal(await database.prepare("SELECT id FROM content WHERE id = ?").get("content-crud"), undefined);
+
+    await migrateCmsAnalyticsEventTypes(database);
+    for (const eventType of ["page_view", "appointment_submit", "phone_click", "whatsapp_click", "unique_visitor"]) {
+      await database.prepare(`
+        INSERT INTO cms_analytics_events (id, event_type, page_path, created_at)
+        VALUES (?, ?, '/', ?)
+      `).run(randomUUID(), eventType, new Date().toISOString());
+    }
+    await assert.rejects(
+      database.prepare(`
+        INSERT INTO cms_analytics_events (id, event_type, page_path, created_at)
+        VALUES (?, ?, '/', ?)
+      `).run(randomUUID(), "unrecognized_event", new Date().toISOString()),
+    );
   });
 });

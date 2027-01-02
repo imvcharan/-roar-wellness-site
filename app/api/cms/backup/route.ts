@@ -235,7 +235,13 @@ export async function POST(request: Request) {
         text(row.location), text(row.created_at, new Date().toISOString()));
     }
     for (const row of analyticsEvents) {
-      if (typeof row.id !== "string" || (row.event_type !== "page_view" && row.event_type !== "appointment_submit")
+      if (typeof row.id !== "string" || ![
+        "page_view",
+        "appointment_submit",
+        "phone_click",
+        "whatsapp_click",
+        "unique_visitor",
+      ].includes(String(row.event_type))
         || (row.page_path !== null && row.page_path !== undefined && (typeof row.page_path !== "string" || row.page_path.length > 200
           || !row.page_path.startsWith("/") || row.page_path.startsWith("//") || row.page_path.includes("?") || row.page_path.includes("#")))) {
         throw new Error("Backup contains an invalid analytics event.");

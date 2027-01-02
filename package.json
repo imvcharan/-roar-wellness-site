@@ -13,6 +13,7 @@
     "cms:backup": "tsx scripts/cms-backup.ts",
     "cms:backup:check": "tsx scripts/check-cms-backup.ts",
     "cms:backup:decrypt": "tsx scripts/decrypt-cms-backup.ts",
+    "cms:migrate:analytics": "tsx scripts/migrate-cms-analytics.ts",
     "cms:migrate:postgres": "tsx scripts/migrate-cms-sqlite-to-postgres.ts",
     "cms:assets:postgres": "tsx scripts/import-media-assets-to-postgres.ts",
     "cms:notifications:process": "tsx scripts/process-enquiry-notifications.ts",
