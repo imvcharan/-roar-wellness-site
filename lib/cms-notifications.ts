@@ -20,7 +20,6 @@ export function getEnquiryNotificationTransport(): NotificationTransport | null 
   const user = process.env.SMTP_USER?.trim();
   const pass = process.env.SMTP_PASSWORD;
   const from = getEnquiryAlertFrom();
-  const to = process.env.ENQUIRY_ALERT_TO?.trim() || "help@roarwellness.org";
   if (!host || !Number.isInteger(port) || port < 1 || port > 65535 || !user || !pass || !from) return null;
 
   cachedTransport ??= nodemailer.createTransport({
@@ -39,6 +38,18 @@ export async function verifyEnquiryNotificationTransport(): Promise<void> {
   const transport = getEnquiryNotificationTransport();
   if (!transport) throw new Error("SMTP notification settings are incomplete.");
   if (!await transport.verify()) throw new Error("SMTP connection verification failed.");
+}
+
+export async function sendEnquiryNotificationTestEmail(): Promise<void> {
+  const transport = getEnquiryNotificationTransport();
+  const from = getEnquiryAlertFrom();
+  if (!transport || !from) throw new Error("SMTP notification settings are incomplete.");
+  await transport.sendMail({
+    from,
+    to: process.env.ENQUIRY_ALERT_TO?.trim() || "help@roarwellness.org",
+    subject: "Roar Wellness enquiry email test",
+    text: "This test confirms that the enquiry alert email reached the configured mail server. No enquiry details are included.",
+  });
 }
 
 export async function enqueueEnquiryNotification(enquiryId: string): Promise<boolean> {

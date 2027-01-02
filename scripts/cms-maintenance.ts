@@ -5,7 +5,7 @@ try {
   const summary = await runCmsJob(
     "maintenance",
     runCmsMaintenance,
-    (result) => `Removed ${result.enquiries + result.analyticsEvents + result.auditEvents + result.captchaChallenges + result.loginChallenges + result.sessions + result.rateLimits} expired records and cleared ${result.pendingMfaSetups} expired MFA setups.`,
+    (result) => `Removed ${result.analyticsEvents + result.auditEvents + result.captchaChallenges + result.loginChallenges + result.sessions + result.rateLimits} expired records and cleared ${result.pendingMfaSetups} expired MFA setups. Enquiries are retained until an administrator deletes them.`,
   );
   console.info("CMS maintenance completed.", summary);
 } catch (error) {

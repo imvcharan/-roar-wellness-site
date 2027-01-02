@@ -24,7 +24,7 @@ interface CmsOverviewActivity {
 
 interface CmsOperations {
   mediaAvailable: boolean;
-  notifications: { configured: boolean; pending: number; due: number; exhausted: number };
+  notifications: { configured: boolean; pending: number; due: number; exhausted: number; notQueued: number };
   publishing: { scheduled: number; overdue: number; nextAt: string | null };
   jobs: { job_key: string; status: "running" | "succeeded" | "failed"; started_at: string; finished_at: string | null; summary: string | null }[];
 }
@@ -50,6 +50,9 @@ export default function AdminOverviewPage() {
   const [operations, setOperations] = useState<CmsOperations | null>(null);
   const [retryingNotifications, setRetryingNotifications] = useState(false);
   const [testingSmtp, setTestingSmtp] = useState(false);
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
+  const [processingNotifications, setProcessingNotifications] = useState(false);
+  const [queueingMissingNotifications, setQueueingMissingNotifications] = useState(false);
   const [operationsNotice, setOperationsNotice] = useState("");
   const [operationsError, setOperationsError] = useState("");
 
@@ -118,6 +121,61 @@ export default function AdminOverviewPage() {
       setOperationsError(testError instanceof Error ? testError.message : "SMTP connection verification failed.");
     } finally {
       setTestingSmtp(false);
+    }
+  };
+
+  const sendTestEmail = async () => {
+    setSendingTestEmail(true);
+    setOperationsNotice("");
+    setOperationsError("");
+    try {
+      await cmsRequest("/api/cms/operations", {
+        method: "POST",
+        body: JSON.stringify({ action: "send-test-email" }),
+      });
+      setOperationsNotice("The test email was accepted by the configured mail server. Check the recipient inbox and spam folder.");
+      await load();
+    } catch (testError) {
+      setOperationsError(testError instanceof Error ? testError.message : "The test email could not be sent.");
+    } finally {
+      setSendingTestEmail(false);
+    }
+  };
+
+  const processNotifications = async () => {
+    setProcessingNotifications(true);
+    setOperationsNotice("");
+    setOperationsError("");
+    try {
+      const result = await cmsRequest<{ data: { sent: number; failed: number; exhausted: number } }>("/api/cms/operations", {
+        method: "POST",
+        body: JSON.stringify({ action: "process-pending-notifications" }),
+      });
+      setOperationsNotice(`Alert worker processed the batch: ${result.data.sent} sent, ${result.data.failed} failed, ${result.data.exhausted} exhausted.`);
+      await load();
+    } catch (processError) {
+      setOperationsError(processError instanceof Error ? processError.message : "Unable to process queued enquiry alerts.");
+    } finally {
+      setProcessingNotifications(false);
+    }
+  };
+
+  const queueMissingNotifications = async () => {
+    if (!window.confirm("Queue alerts for existing enquiries that have no email alert row? These alerts will be sent when the queue is processed.")) return;
+    setQueueingMissingNotifications(true);
+    setOperationsNotice("");
+    setOperationsError("");
+    try {
+      const result = await cmsRequest<{ data: { queued: number } }>("/api/cms/operations", {
+        method: "POST",
+        body: JSON.stringify({ action: "queue-missing-notifications" }),
+      });
+      setOperationsNotice(`${result.data.queued} missing enquiry alert${result.data.queued === 1 ? "" : "s"} queued. Process the queue to send them.`);
+      await load();
+    } catch (queueError) {
+      setOperationsError(queueError instanceof Error ? queueError.message : "Unable to queue missing enquiry alerts.");
+    } finally {
+      setQueueingMissingNotifications(false);
     }
   };
 
@@ -304,6 +362,21 @@ export default function AdminOverviewPage() {
               className="mt-2 rounded-md border border-cms-border px-3 py-1.5 text-xs font-medium text-cms-text disabled:opacity-50">
               {testingSmtp ? "Testing SMTP…" : "Test SMTP connection"}
             </button>
+            <button type="button" disabled={sendingTestEmail || !operations.notifications.configured}
+              onClick={() => void sendTestEmail()}
+              className="ml-2 mt-2 rounded-md border border-cms-border px-3 py-1.5 text-xs font-medium text-cms-text disabled:opacity-50">
+              {sendingTestEmail ? "Sending test email…" : "Send test email"}
+            </button>
+            {operations.notifications.due > 0 && <button type="button" disabled={processingNotifications || !operations.notifications.configured}
+              onClick={() => void processNotifications()}
+              className="mt-2 rounded-md border border-cms-border px-3 py-1.5 text-xs font-medium text-cms-text disabled:opacity-50">
+              {processingNotifications ? "Processing alerts…" : "Process queued alerts"}
+            </button>}
+            {operations.notifications.notQueued > 0 && <button type="button" disabled={queueingMissingNotifications || !operations.notifications.configured}
+              onClick={() => void queueMissingNotifications()}
+              className="ml-2 mt-2 rounded-md border border-cms-border px-3 py-1.5 text-xs font-medium text-cms-text disabled:opacity-50">
+              {queueingMissingNotifications ? "Queueing alerts…" : `Queue ${operations.notifications.notQueued} missing alert${operations.notifications.notQueued === 1 ? "" : "s"}`}
+            </button>}
             {operations.notifications.exhausted > 0 && <>
               <p className="mt-1 text-sm font-medium text-red-700">Investigate failed deliveries and retry after resolving SMTP.</p>
               <button type="button" disabled={retryingNotifications || !operations.notifications.configured} onClick={() => void retryNotifications()} className="mt-2 rounded-md border border-cms-border px-3 py-1.5 text-xs font-medium text-cms-text disabled:opacity-50">

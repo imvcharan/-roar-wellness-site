@@ -10,7 +10,6 @@ export async function publishDueCmsContent(): Promise<number> {
 }
 
 export interface CmsMaintenanceSummary {
-  enquiries: number;
   analyticsEvents: number;
   auditEvents: number;
   captchaChallenges: number;
@@ -23,9 +22,6 @@ export interface CmsMaintenanceSummary {
 export async function runCmsMaintenance(): Promise<CmsMaintenanceSummary> {
   const database = getCmsDatabase();
   return withCmsTransaction(async () => {
-    const enquiries = await database.prepare(
-      "DELETE FROM cms_enquiries WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-12 months')",
-    ).run();
     const analyticsEvents = await database.prepare(
       "DELETE FROM cms_analytics_events WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-12 months')",
     ).run();
@@ -48,7 +44,6 @@ export async function runCmsMaintenance(): Promise<CmsMaintenanceSummary> {
       "UPDATE cms_users SET totp_pending_secret_enc = NULL, totp_pending_at = NULL WHERE totp_pending_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-10 minutes')",
     ).run();
     return {
-      enquiries: enquiries.changes,
       analyticsEvents: analyticsEvents.changes,
       auditEvents: auditEvents.changes,
       captchaChallenges: captchaChallenges.changes,

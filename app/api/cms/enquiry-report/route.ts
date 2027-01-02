@@ -75,7 +75,6 @@ export async function GET(request: Request) {
     data: {
       year,
       reportingTimeZone: cmsAnalyticsReportingTimeZone,
-      retention: "12 months",
       totals: {
         enquiries: Number(totals?.enquiries ?? 0),
         emailSent: Number(totals?.email_sent ?? 0),

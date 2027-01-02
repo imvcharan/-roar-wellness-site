@@ -107,7 +107,7 @@ export function AppointmentRequestForm({
       </div>
       <label className="appointment-contact-consent">
         <input type="checkbox" name="contactConsent" required />
-        <span>I agree that Roar Wellness may contact me about this request. I understand my contact details will be deleted after 12 months. Please don’t include sensitive health information in this form.</span>
+        <span>I agree that Roar Wellness may contact me about this request. I understand my contact details will be stored until an administrator deletes this request. Please don’t include sensitive health information in this form.</span>
       </label>
       <div className="appointment-captcha">
         <label htmlFor="appointment-captcha-answer">

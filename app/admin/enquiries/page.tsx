@@ -183,12 +183,9 @@ export default function EnquiriesPage() {
         <div>
           <p className="text-sm font-semibold uppercase tracking-wider text-cms-primary">Client care</p>
           <h1 className="mt-1 text-3xl font-bold text-cms-text">Enquiries</h1>
-          <p className="mt-2 text-sm text-cms-muted">Manage contact requests and follow-ups. Records are securely stored for up to 12 months.</p>
+          <p className="mt-2 text-sm text-cms-muted">Manage contact requests and follow-ups. Enquiry records remain until an administrator deletes them.</p>
         </div>
       </header>
-      <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-        Enquiries contain personal contact information. Limit access, follow up promptly, and do not add clinical notes. Records are automatically removed after 12 months.
-      </p>
       <EnquiryYearlyReport />
       <section aria-label="Enquiry summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((stat) => <article key={stat.label} className="rounded-xl border border-cms-border bg-cms-surface px-4 py-3">

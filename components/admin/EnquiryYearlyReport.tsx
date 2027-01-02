@@ -8,7 +8,6 @@ import { cmsRequest } from "@/services/cms-api";
 interface EnquiryReport {
   year: number;
   reportingTimeZone: string;
-  retention: string;
   totals: {
     enquiries: number;
     emailSent: number;
@@ -102,7 +101,7 @@ export function EnquiryYearlyReport() {
       </header>
 
       <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-        This report counts enquiries still stored by the backend. Records and their email delivery details are automatically deleted after {data?.retention ?? "12 months"}, so older totals may be incomplete. “Email sent” means the mail server accepted the message, not confirmed inbox delivery.
+        This report counts enquiries still stored by the backend. Totals can decrease if an administrator deletes enquiries. “Email sent” means the mail server accepted the message, not confirmed inbox delivery.
       </p>
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
 
