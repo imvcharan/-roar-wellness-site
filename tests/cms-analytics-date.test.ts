@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { cmsAnalyticsReportingTimeZone, getCmsAnalyticsPeriod } from "../lib/cms-analytics-date";
+import {
+  cmsAnalyticsReportingTimeZone,
+  getCmsAnalyticsPeriod,
+  getCmsAnalyticsYearPeriod,
+} from "../lib/cms-analytics-date";
 
 describe("CMS analytics reporting periods", () => {
   it("uses Asia/Kolkata midnight boundaries and local calendar dates", () => {
@@ -26,5 +30,16 @@ describe("CMS analytics reporting periods", () => {
 
     assert.equal(period.start.toISOString(), "2026-12-22T18:30:00.000Z");
     assert.equal(period.dailyDates[6], "2026-12-29");
+  });
+
+  it("uses IST calendar-year boundaries for yearly reports", () => {
+    const period = getCmsAnalyticsYearPeriod(2026);
+
+    assert.equal(period.start.toISOString(), "2025-12-31T18:30:00.000Z");
+    assert.equal(period.end.toISOString(), "2026-12-31T18:30:00.000Z");
+  });
+
+  it("rejects years outside the supported four-digit range", () => {
+    assert.throws(() => getCmsAnalyticsYearPeriod(1999), RangeError);
   });
 });

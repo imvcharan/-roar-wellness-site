@@ -35,3 +35,13 @@ export function getCmsAnalyticsPeriod(now: Date, numberOfDays: number) {
 
   return { start, end, previousStart, dailyDates };
 }
+
+export function getCmsAnalyticsYearPeriod(year: number) {
+  if (!Number.isInteger(year) || year < 2000 || year > 9998) {
+    throw new RangeError("Analytics year must be a four-digit calendar year.");
+  }
+  return {
+    start: new Date(`${year}-01-01T00:00:00+05:30`),
+    end: new Date(`${year + 1}-01-01T00:00:00+05:30`),
+  };
+}
