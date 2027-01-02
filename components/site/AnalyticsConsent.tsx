@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 const consentKey = "roar-analytics-consent";
 const deliveryStatusKey = "roar-analytics-delivery-status";
+const visitorIdKey = "roar-analytics-visitor-id";
 const googleAnalyticsId = "G-8WX5X4XKGG";
 
 export interface AnalyticsDeliveryStatus {
@@ -51,15 +52,39 @@ function saveAnalyticsDeliveryStatus(status: AnalyticsDeliveryStatus): void {
   }
 }
 
-function sendAnalyticsEvent(eventType: "page_view" | "appointment_submit", pagePath: string): void {
+type AnalyticsEventType = "page_view" | "appointment_submit" | "phone_click" | "whatsapp_click" | "visitor_presence";
+
+function getOrCreateVisitorId(): string | null {
+  try {
+    if (localStorage.getItem(consentKey) !== "accepted") return null;
+    const stored = localStorage.getItem(visitorIdKey);
+    if (stored && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(stored)) return stored;
+    const visitorId = crypto.randomUUID();
+    localStorage.setItem(visitorIdKey, visitorId);
+    return visitorId;
+  } catch (error) {
+    console.error("Unable to read or create the analytics visitor identifier.", error);
+    return null;
+  }
+}
+
+function clearVisitorId(): void {
+  try {
+    localStorage.removeItem(visitorIdKey);
+  } catch (error) {
+    console.error("Unable to remove the analytics visitor identifier.", error);
+  }
+}
+
+function sendAnalyticsEvent(eventType: AnalyticsEventType, pagePath: string, visitorId?: string): void {
   void fetch("/api/analytics", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    credentials: eventType === "appointment_submit" ? "same-origin" : "omit",
+    credentials: eventType === "appointment_submit" || visitorId ? "same-origin" : "omit",
     referrerPolicy: "no-referrer",
     cache: "no-store",
     keepalive: true,
-    body: JSON.stringify({ eventType, pagePath }),
+    body: JSON.stringify({ eventType, pagePath, ...(visitorId ? { visitorId } : {}) }),
   }).then((response) => {
     const status: AnalyticsDeliveryStatus = {
       status: response.ok ? "recorded" : "failed",
@@ -87,6 +112,11 @@ export function recordOptedInAnalytics(eventType: "appointment_submit", pagePath
   }
 }
 
+function recordConsentedVisitor(pagePath: string): void {
+  const visitorId = getOrCreateVisitorId();
+  if (visitorId) sendAnalyticsEvent("visitor_presence", pagePath, visitorId);
+}
+
 export function AnalyticsConsent() {
   const pathname = usePathname();
   const [consent, setConsent] = useState<"accepted" | "declined" | null>(null);
@@ -109,10 +139,17 @@ export function AnalyticsConsent() {
             setShowPrompt(false);
           }).catch((error: unknown) => {
             console.error("Unable to renew analytics consent.", error);
+            try {
+              localStorage.setItem(consentKey, "declined");
+            } catch (storageError) {
+              console.error("Unable to save declined analytics preference.", storageError);
+            }
+            clearVisitorId();
             setConsent("declined");
             setShowPrompt(false);
           });
         } else {
+          clearVisitorId();
           setConsent(stored);
           setShowPrompt(false);
         }
@@ -155,6 +192,27 @@ export function AnalyticsConsent() {
   }, [pathname]);
 
   useEffect(() => {
+    if (consent === "accepted" && pathname && !pathname.startsWith("/admin")) {
+      recordConsentedVisitor(pathname);
+    }
+  }, [consent, pathname]);
+
+  useEffect(() => {
+    if (pathname?.startsWith("/admin")) return;
+    const trackContactClick = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return;
+      const anchor = event.target.closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      let eventType: "phone_click" | "whatsapp_click" | null = null;
+      if (anchor.protocol === "tel:") eventType = "phone_click";
+      else if (/^(?:wa\.me|(?:[\w-]+\.)*whatsapp\.com)$/i.test(anchor.hostname)) eventType = "whatsapp_click";
+      if (eventType) sendAnalyticsEvent(eventType, window.location.pathname);
+    };
+    document.addEventListener("click", trackContactClick);
+    return () => document.removeEventListener("click", trackContactClick);
+  }, [pathname]);
+
+  useEffect(() => {
     if (consent === "accepted" && pathname && pathname !== lastGoogleTrackedPath.current && !pathname.startsWith("/admin")) {
       lastGoogleTrackedPath.current = pathname;
       window.gtag?.("event", "page_view", { page_path: pathname });
@@ -164,12 +222,42 @@ export function AnalyticsConsent() {
   useEffect(() => {
     const openPrivacySettings = () => setShowPrompt(true);
     window.addEventListener("roar:open-privacy-settings", openPrivacySettings);
-    return () => window.removeEventListener("roar:open-privacy-settings", openPrivacySettings);
+    const syncConsent = (event: StorageEvent) => {
+      if (event.key !== consentKey) return;
+      if (event.newValue === "accepted") {
+        void fetch("/api/analytics/consent", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ consent: "accepted" }),
+        }).then((response) => {
+          if (!response.ok) throw new Error("Analytics consent could not be renewed.");
+          setConsent("accepted");
+        }).catch((error: unknown) => {
+          console.error("Unable to sync analytics consent.", error);
+          try {
+            localStorage.setItem(consentKey, "declined");
+          } catch (storageError) {
+            console.error("Unable to save declined analytics preference.", storageError);
+          }
+          clearVisitorId();
+          setConsent("declined");
+        });
+      } else {
+        clearVisitorId();
+        setConsent("declined");
+      }
+    };
+    window.addEventListener("storage", syncConsent);
+    return () => {
+      window.removeEventListener("roar:open-privacy-settings", openPrivacySettings);
+      window.removeEventListener("storage", syncConsent);
+    };
   }, []);
 
   const choose = async (value: "accepted" | "declined") => {
     try {
       localStorage.setItem(consentKey, value);
+      if (value === "declined") clearVisitorId();
       const response = await fetch("/api/analytics/consent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -186,6 +274,7 @@ export function AnalyticsConsent() {
       } catch (storageError) {
         console.error("Unable to save declined analytics preference.", storageError);
       }
+      clearVisitorId();
       setShowPrompt(false);
     }
   };
@@ -198,7 +287,7 @@ export function AnalyticsConsent() {
         <div className="privacy-consent-copy">
           <p className="privacy-consent-eyebrow">Your privacy</p>
           <h2>Cookie preferences</h2>
-          <p>We count public page views by page and time without attaching an IP address, cookies, referrer, or visitor identifier to those records. A keyed IP hash is used separately for short-term abuse rate limits. This count happens whether you accept or reject optional analytics. If you accept, we also use Google Analytics and include appointment submissions in conversion totals. Google may use cookies and process device and usage data. Advertising features are not enabled.</p>
+          <p>We count public page views and phone/WhatsApp link clicks by page and time without attaching an IP address or visitor identifier to those records. These aggregate counts happen whether you accept or reject optional analytics. A keyed IP hash is used separately for short-term abuse rate limits. If you accept, we also use a random first-party browser ID to estimate unique browsers, Google Analytics, and appointment submissions in conversion totals. The browser ID is not a name or contact detail; counts are approximate and limited to browsers that accept analytics. Google may use cookies and process device and usage data. Advertising features are not enabled.</p>
         </div>
         <div className="privacy-consent-actions">
           <button type="button" onClick={() => void choose("declined")} className="privacy-consent-secondary">Reject optional</button>

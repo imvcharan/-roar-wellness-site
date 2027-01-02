@@ -4,6 +4,7 @@ import { isCmsSameOriginRequest } from "@/lib/cms-origin";
 import { getCmsDatabase } from "@/lib/cms-db";
 import { getCmsClientIp } from "@/lib/cms-client-ip";
 import { consumeCmsRateLimit } from "@/lib/cms-rate-limit";
+import { getCmsAnalyticsVisitorEventId } from "@/lib/cms-analytics-visitor";
 
 export const runtime = "nodejs";
 
@@ -21,8 +22,8 @@ export async function POST(request: Request) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return NextResponse.json({ error: "Analytics event is invalid." }, { status: 400 });
   }
-  const { eventType, pagePath } = body as Record<string, unknown>;
-  if ((eventType !== "page_view" && eventType !== "appointment_submit")
+  const { eventType, pagePath, visitorId } = body as Record<string, unknown>;
+  if (!["page_view", "appointment_submit", "phone_click", "whatsapp_click", "visitor_presence"].includes(String(eventType))
     || typeof pagePath !== "string"
     || pagePath.length > 200
     || !pagePath.startsWith("/")
@@ -30,13 +31,17 @@ export async function POST(request: Request) {
     || pagePath.startsWith("/admin")
     || pagePath.includes("?")
     || pagePath.includes("#")
-    || /[\r\n]/.test(pagePath)) {
+    || /[\r\n]/.test(pagePath)
+    || (visitorId !== undefined && (typeof visitorId !== "string"
+      || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(visitorId)))
+    || (visitorId !== undefined && eventType !== "page_view" && eventType !== "visitor_presence")
+    || (eventType === "visitor_presence" && visitorId === undefined)) {
     return NextResponse.json({ error: "Analytics event is invalid." }, { status: 400 });
   }
-  if (eventType === "appointment_submit") {
-    const hasConsent = request.headers.get("cookie")?.split(";")
-      .some((part) => part.trim() === "roar_analytics_consent=1");
-    if (!hasConsent) return NextResponse.json({ error: "Analytics consent is required." }, { status: 403 });
+  const hasConsent = request.headers.get("cookie")?.split(";")
+    .some((part) => part.trim() === "roar_analytics_consent=1");
+  if ((eventType === "appointment_submit" || visitorId !== undefined) && !hasConsent) {
+    return NextResponse.json({ error: "Analytics consent is required." }, { status: 403 });
   }
   const clientIp = getCmsClientIp(request);
   if (clientIp) {
@@ -55,7 +60,19 @@ export async function POST(request: Request) {
     }
   }
   const database = getCmsDatabase();
-  await database.prepare("INSERT INTO cms_analytics_events (id, event_type, page_path) VALUES (?, ?, ?)")
-    .run(randomUUID(), eventType, pagePath);
+  if (visitorId !== undefined) {
+    const secret = process.env.CMS_SESSION_SECRET?.trim();
+    if (!secret || secret.length < 32) throw new Error("CMS_SESSION_SECRET must be configured to record consented visitor counts.");
+    const visitorEventId = getCmsAnalyticsVisitorEventId(visitorId, secret);
+    await database.prepare(`
+      INSERT INTO cms_analytics_events (id, event_type, page_path, created_at)
+      VALUES (?, 'unique_visitor', '/', ?)
+      ON CONFLICT (id) DO UPDATE SET created_at = EXCLUDED.created_at
+    `).run(visitorEventId, new Date().toISOString());
+  }
+  if (eventType !== "visitor_presence") {
+    await database.prepare("INSERT INTO cms_analytics_events (id, event_type, page_path) VALUES (?, ?, ?)")
+      .run(randomUUID(), eventType, pagePath);
+  }
   return new NextResponse(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 }

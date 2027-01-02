@@ -107,7 +107,7 @@ export function PopularPageBars({
 }) {
   const maximum = Math.max(1, ...pages.map((page) => page.views));
   if (!pages.length) {
-    return <p className="p-5 text-sm text-cms-muted">No opted-in page views have been recorded yet.</p>;
+    return <p className="p-5 text-sm text-cms-muted">No anonymous page views have been recorded yet.</p>;
   }
 
   return (

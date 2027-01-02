@@ -7,17 +7,25 @@ export const runtime = "nodejs";
 
 interface Totals {
   page_views: number | null;
+  unique_visitors: number | null;
+  phone_clicks: number | null;
+  whatsapp_clicks: number | null;
   appointment_requests: number | null;
   opted_in_appointment_requests: number | null;
 }
 
 async function periodTotals(start: string, end: string): Promise<Totals> {
   const database = getCmsDatabase();
-  const [pageViews, appointmentRequests, optedInAppointmentRequests] = await Promise.all([
+  const [activity, appointmentRequests, optedInAppointmentRequests] = await Promise.all([
     database.prepare(`
-      SELECT COUNT(*) AS page_views
+      SELECT
+        COUNT(*) FILTER (WHERE event_type = 'page_view') AS page_views,
+        COUNT(*) FILTER (WHERE event_type = 'unique_visitor') AS unique_visitors,
+        COUNT(*) FILTER (WHERE event_type = 'phone_click') AS phone_clicks,
+        COUNT(*) FILTER (WHERE event_type = 'whatsapp_click') AS whatsapp_clicks
       FROM cms_analytics_events
-      WHERE event_type = 'page_view' AND created_at >= ? AND created_at < ?
+      WHERE event_type IN ('page_view', 'unique_visitor', 'phone_click', 'whatsapp_click')
+        AND created_at >= ? AND created_at < ?
     `).get(start, end),
     database.prepare(`
       SELECT COUNT(*) AS appointment_requests
@@ -31,7 +39,10 @@ async function periodTotals(start: string, end: string): Promise<Totals> {
     `).get(start, end),
   ]);
   return {
-    page_views: typeof pageViews?.page_views === "number" ? pageViews.page_views : null,
+    page_views: typeof activity?.page_views === "number" ? activity.page_views : null,
+    unique_visitors: typeof activity?.unique_visitors === "number" ? activity.unique_visitors : null,
+    phone_clicks: typeof activity?.phone_clicks === "number" ? activity.phone_clicks : null,
+    whatsapp_clicks: typeof activity?.whatsapp_clicks === "number" ? activity.whatsapp_clicks : null,
     appointment_requests: typeof appointmentRequests?.appointment_requests === "number" ? appointmentRequests.appointment_requests : null,
     opted_in_appointment_requests: typeof optedInAppointmentRequests?.opted_in_appointment_requests === "number"
       ? optedInAppointmentRequests.opted_in_appointment_requests
@@ -107,12 +118,35 @@ export async function GET(request: Request) {
   const currentRequests = totals.appointment_requests ?? 0;
   const previousViews = previous.page_views ?? 0;
   const previousRequests = previous.appointment_requests ?? 0;
+  const currentUniqueVisitors = totals.unique_visitors ?? 0;
+  const previousUniqueVisitors = previous.unique_visitors ?? 0;
+  const currentPhoneClicks = totals.phone_clicks ?? 0;
+  const previousPhoneClicks = previous.phone_clicks ?? 0;
+  const currentWhatsappClicks = totals.whatsapp_clicks ?? 0;
+  const previousWhatsappClicks = previous.whatsapp_clicks ?? 0;
   return NextResponse.json({
     data: {
-      totals: { page_views: currentViews, appointment_requests: currentRequests, conversion_rate: conversionRate(totals) },
-      previous: { page_views: previousViews, appointment_requests: previousRequests, conversion_rate: conversionRate(previous) },
+      totals: {
+        page_views: currentViews,
+        unique_visitors: totals.unique_visitors ?? 0,
+        phone_clicks: totals.phone_clicks ?? 0,
+        whatsapp_clicks: totals.whatsapp_clicks ?? 0,
+        appointment_requests: currentRequests,
+        conversion_rate: conversionRate(totals),
+      },
+      previous: {
+        page_views: previousViews,
+        unique_visitors: previous.unique_visitors ?? 0,
+        phone_clicks: previous.phone_clicks ?? 0,
+        whatsapp_clicks: previous.whatsapp_clicks ?? 0,
+        appointment_requests: previousRequests,
+        conversion_rate: conversionRate(previous),
+      },
       change: {
         page_views: percentChange(currentViews, previousViews),
+        unique_visitors: percentChange(currentUniqueVisitors, previousUniqueVisitors),
+        phone_clicks: percentChange(currentPhoneClicks, previousPhoneClicks),
+        whatsapp_clicks: percentChange(currentWhatsappClicks, previousWhatsappClicks),
         appointment_requests: percentChange(currentRequests, previousRequests),
       },
       popularPages,

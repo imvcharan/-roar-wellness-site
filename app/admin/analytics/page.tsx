@@ -1,15 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BarChart3, Eye, MailCheck, RefreshCw } from "lucide-react";
+import { BarChart3, Eye, MailCheck, MessageCircle, Phone, RefreshCw, Users } from "lucide-react";
 import { AnalyticsTrendCharts, PopularPageBars } from "@/components/analytics/AnalyticsVisuals";
 import { readAnalyticsDeliveryStatus, type AnalyticsDeliveryStatus } from "@/components/site/AnalyticsConsent";
 import { cmsRequest } from "@/services/cms-api";
 
 interface Analytics {
-  totals: { page_views: number; appointment_requests: number; conversion_rate: number | null };
-  previous: { page_views: number; appointment_requests: number; conversion_rate: number | null };
-  change: { page_views: number | null; appointment_requests: number | null };
+  totals: { page_views: number; unique_visitors: number; phone_clicks: number; whatsapp_clicks: number; appointment_requests: number; conversion_rate: number | null };
+  previous: { page_views: number; unique_visitors: number; phone_clicks: number; whatsapp_clicks: number; appointment_requests: number; conversion_rate: number | null };
+  change: { page_views: number | null; unique_visitors: number | null; phone_clicks: number | null; whatsapp_clicks: number | null; appointment_requests: number | null };
   popularPages: { page_path: string; views: number }[];
   days: { day: string; page_views: number; appointment_requests: number }[];
   rangeDays: number;
@@ -91,6 +91,33 @@ export default function AnalyticsPage() {
       tone: "text-[#695f53] bg-[#ede9dd]",
     },
     {
+      label: "Consented unique browsers",
+      value: data ? data.totals.unique_visitors : "—",
+      comparison: data ? changeLabel(data.change.unique_visitors) : "No data available",
+      current: data?.totals.unique_visitors ?? 0,
+      previous: data?.previous.unique_visitors ?? 0,
+      icon: Users,
+      tone: "text-cms-primary bg-cms-background",
+    },
+    {
+      label: "Phone-link clicks",
+      value: data ? data.totals.phone_clicks : "—",
+      comparison: data ? changeLabel(data.change.phone_clicks) : "No data available",
+      current: data?.totals.phone_clicks ?? 0,
+      previous: data?.previous.phone_clicks ?? 0,
+      icon: Phone,
+      tone: "text-cms-primary bg-cms-background",
+    },
+    {
+      label: "WhatsApp-link clicks",
+      value: data ? data.totals.whatsapp_clicks : "—",
+      comparison: data ? changeLabel(data.change.whatsapp_clicks) : "No data available",
+      current: data?.totals.whatsapp_clicks ?? 0,
+      previous: data?.previous.whatsapp_clicks ?? 0,
+      icon: MessageCircle,
+      tone: "text-emerald-700 bg-emerald-50",
+    },
+    {
       label: "Appointment & contact requests",
       value: data ? data.totals.appointment_requests : "—",
       comparison: data ? changeLabel(data.change.appointment_requests) : "No data available",
@@ -99,7 +126,7 @@ export default function AnalyticsPage() {
       icon: MailCheck,
       tone: "text-emerald-700 bg-emerald-50",
     },
-    { label: "Opted-in request rate", value: !data || data.totals.conversion_rate == null ? "—" : `${data.totals.conversion_rate}%`, comparison: data ? "Consent-based request events / page views" : "No data available", icon: BarChart3, tone: "text-cms-primary bg-cms-background" },
+    { label: "Opted-in request rate", value: !data || data.totals.conversion_rate == null ? "—" : `${data.totals.conversion_rate}%`, comparison: data ? "Opted-in requests / anonymous page views" : "No data available", icon: BarChart3, tone: "text-cms-primary bg-cms-background" },
   ];
 
   return (
@@ -109,7 +136,7 @@ export default function AnalyticsPage() {
         <h1 className="mt-1 text-3xl font-bold text-cms-text">Analytics</h1>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-cms-muted">Reports use {data?.reportingTimeZone ?? "Asia/Kolkata"} (IST). Public page views are counted; optional analytics requires consent.</p>
+            <p className="text-sm text-cms-muted">Reports use {data?.reportingTimeZone ?? "Asia/Kolkata"} (IST). Unique-browser counts require optional analytics consent.</p>
             <div className="flex flex-wrap items-center gap-3">
               {lastUpdated && <span className="text-xs text-cms-muted">Updated {lastUpdated.toLocaleTimeString()}</span>}
               <button type="button" onClick={() => void load()} disabled={loading || refreshing} className="inline-flex items-center gap-2 rounded-lg border border-cms-border bg-cms-surface px-3 py-2 text-sm font-medium text-cms-text disabled:opacity-60">
@@ -138,7 +165,7 @@ export default function AnalyticsPage() {
         </div>
       </header>
       <p className="rounded-lg border border-cms-border bg-[#ede9dd] p-3 text-sm text-cms-text">
-        Public page views are counted regardless of optional analytics choice; historical views before this tracking change cannot be backfilled, and GA4 reports are not imported. Appointment conversion events and Google Analytics require opt-in. Request totals count currently stored forms and can decrease if an enquiry is deleted. Page-view records contain no IP address, precise location, referrer, or visitor profile. A keyed IP hash is used separately for rate limiting; analytics events are deleted after 12 months.
+        Page views and phone/WhatsApp link clicks are anonymous aggregate counts and work whether optional analytics is accepted or declined. Unique browsers and Google Analytics require opt-in; unique-browser counts are approximate and limited to consenting browsers, not verified people. Clicks do not confirm a call connected or a WhatsApp message was sent. No contact form values or raw IP addresses are stored in analytics. Events are deleted after 12 months.
       </p>
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
         {error}{data && lastUpdated ? ` Showing the last successful ${data.rangeDays}-day results, updated ${lastUpdated.toLocaleTimeString()}.` : ""}
@@ -179,7 +206,7 @@ export default function AnalyticsPage() {
           {data ? <AnalyticsTrendCharts days={data.days} /> : <p className="p-5 text-sm text-cms-muted">{loading || refreshing ? "Loading analytics data…" : "Analytics trend data is unavailable."}</p>}
         </section>
         <section className="rounded-xl border border-cms-border bg-cms-surface shadow-sm">
-          <div className="border-b border-cms-border px-5 py-4"><h2 className="font-semibold text-cms-text">Popular pages</h2><p className="mt-1 text-sm text-cms-muted">Share of opted-in page views over the last {data?.rangeDays ?? rangeDays} days.</p></div>
+          <div className="border-b border-cms-border px-5 py-4"><h2 className="font-semibold text-cms-text">Popular pages</h2><p className="mt-1 text-sm text-cms-muted">Share of anonymous page views over the last {data?.rangeDays ?? rangeDays} days.</p></div>
           {data ? <PopularPageBars pages={data.popularPages} totalViews={data.totals.page_views} /> : <p className="p-5 text-sm text-cms-muted">{loading || refreshing ? "Loading page data…" : "Popular page data is unavailable."}</p>}
         </section>
       </div>
